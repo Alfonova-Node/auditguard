@@ -6,7 +6,7 @@ edition = "2021"
 [dependencies]
 stylus-sdk = "0.10.10"
 alloy-primitives = "1.5.7"
-alloy-sol-types = "1.7.3"
+alloy-sol-types = "1.5.7"
 hex = "0.4.3"
 
 [lib]
