@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AuditGuard — onchain security registry</title>
+<meta name="description" content="Threat registry and USDG safe-escrow on Arbitrum Stylus. Live index of onchain threat reports and escrow flows.">
+<style>
+  :root {
+    --bg: #0b0e11;
+    --surface: #12161b;
+    --surface2: #1a2027;
+    --line: #232b34;
+    --ink: #e8edf2;
+    --muted: #8b98a5;
+    --accent: #3ecf8e;
+    --danger: #f0647a;
+    --warn: #e5b567;
+    --mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    --sans: -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header { border-bottom: 1px solid var(--line); padding: 18px 0; }
+  header .wrap { display: flex; align-items: center; gap: 16px; }
+  .mark { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -0.02em; }
+  .mark .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 12px rgba(62,207,142,.6); }
+  .chain { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
+  .hero { padding: 56px 0 40px; }
+  .hero h1 { font-size: clamp(28px, 5vw, 44px); letter-spacing: -0.03em; line-height: 1.1; max-width: 720px; }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero p { color: var(--muted); max-width: 560px; margin-top: 14px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 36px 0 0; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  .stat .v { font-family: var(--mono); font-size: 24px; font-weight: 600; }
+  .stat .k { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  section { padding: 34px 0; }
+  h2 { font-size: 20px; letter-spacing: -0.02em; margin-bottom: 6px; }
+  .sub { color: var(--muted); font-size: 13.5px; margin-bottom: 18px; }
+  .lookup { display: flex; gap: 10px; }
+  .lookup input { flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font-family: var(--mono); font-size: 13.5px; padding: 12px 14px; outline: none; }
+  .lookup input:focus { border-color: var(--accent); }
+  .btn { background: var(--accent); color: #06251a; border: 0; border-radius: 8px; font-weight: 600; font-size: 14px; padding: 12px 22px; cursor: pointer; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: translateY(1px); }
+  .verdict { margin-top: 16px; border-radius: 10px; padding: 18px; border: 1px solid var(--line); background: var(--surface); display: none; }
+  .verdict.show { display: block; }
+  .verdict .tag { display: inline-block; font-family: var(--mono); font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 5px; }
+  .verdict.clean .tag { background: rgba(62,207,142,.14); color: var(--accent); }
+  .verdict.flagged .tag { background: rgba(240,100,122,.14); color: var(--danger); }
+  .verdict .addr { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-top: 8px; word-break: break-all; }
+  .verdict .hist { margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .verdict .hist li { list-style: none; padding: 6px 0; border-top: 1px solid var(--line); display: flex; gap: 10px; }
+  .verdict .hist li:first-child { border-top: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  td { padding: 10px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; }
+  td:first-child { font-family: var(--sans); font-weight: 600; }
+  .kind { border-radius: 5px; padding: 2px 8px; font-size: 11.5px; font-weight: 700; font-family: var(--sans); }
+  .k-report { background: rgba(229,181,103,.14); color: var(--warn); }
+  .k-resolve { background: rgba(62,207,142,.14); color: var(--accent); }
+  .k-escrow { background: rgba(90,160,255,.14); color: #5aa0ff; }
+  .empty { color: var(--muted); padding: 24px 10px; font-size: 13.5px; }
+  footer { border-top: 1px solid var(--line); padding: 22px 0 40px; color: var(--muted); font-size: 12.5px; }
+  footer .wrap { display: flex; gap: 18px; flex-wrap: wrap; }
+  @media (max-width: 720px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .lookup { flex-direction: column; }
+    td, th { padding: 8px 6px; }
+    .hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="mark"><span class="dot"></span> AuditGuard</div>
+    <div class="chain" id="chainBadge">connecting…</div>
+  </div>
+</header>
+
+<div class="hero wrap">
+  <h1>Onchain threat registry.<br><em>Escrow that checks it.</em></h1>
+  <p>Staked threat reports with a 72-hour dispute window, slashed on false claims. USDG escrows refuse flagged counterparties. Every event below is read straight off the chain.</p>
+  <div class="stats">
+    <div class="stat"><div class="v" id="sThreats">—</div><div class="k">Confirmed threats</div></div>
+    <div class="stat"><div class="v" id="sOpened">—</div><div class="k">Escrows opened</div></div>
+    <div class="stat"><div class="v" id="sVolume">—</div><div class="k">Escrow volume (USDG)</div></div>
+    <div class="stat"><div class="v" id="sBlock">—</div><div class="k">Indexed block</div></div>
+  </div>
+</div>
+
+<main class="wrap">
+  <section>
+    <h2>Registry check</h2>
+    <p class="sub">Enter any address to read its onchain verdict.</p>
+    <form class="lookup" id="lookupForm">
+      <input id="addr" placeholder="0x…" autocomplete="off" spellcheck="false">
+      <button class="btn" type="submit">Check</button>
+    </form>
+    <div class="verdict" id="verdict">
+      <span class="tag" id="vTag">—</span>
+      <div class="addr" id="vAddr"></div>
+      <ul class="hist" id="vHist"></ul>
+    </div>
+  </section>
+
+  <section>
+    <h2>Event feed</h2>
+    <p class="sub">Latest registry and escrow events, decoded from logs.</p>
+    <div style="overflow-x:auto">
+    <table>
+      <thead><tr><th>Event</th><th class="hide-sm">Block</th><th>Detail</th><th class="hide-sm">Tx</th></tr></thead>
+      <tbody id="feed"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody>
+    </table>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>AuditGuard — Stylus/Rust on Arbitrum</span>
+    <a href="https://github.com/Alfonova-Node/auditguard">Source</a>
+    <span id="apiNote"></span>
+  </div>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const short = a => a ? a.slice(0, 6) + "…" + a.slice(-4) : "";
+const KIND_LABEL = {
+  ThreatReported: ["k-report", "Reported"],
+  ThreatChallenged: ["k-report", "Challenged"],
+  ThreatResolved: ["k-resolve", "Resolved"],
+  EscrowOpened: ["k-escrow", "Escrow opened"],
+  EscrowReleased: ["k-escrow", "Escrow released"],
+  EscrowRefunded: ["k-escrow", "Escrow refunded"],
+};
+
+function detail(kind, d) {
+  if (kind === "ThreatReported") return `target ${short(d.target)} · level ${d.level} · by ${short(d.reporter)}`;
+  if (kind === "ThreatChallenged") return `target ${short(d.target)} · by ${short(d.challenger)}`;
+  if (kind === "ThreatResolved") return `target ${short(d.target)} · ${d.valid ? "confirmed" : "rejected"}`;
+  if (kind === "EscrowOpened") return `#${d.id} · ${d.amount} USDG · ${short(d.buyer)} → ${short(d.seller)}`;
+  if (kind === "EscrowReleased") return `#${d.id} · ${d.amount} USDG → ${short(d.seller)}`;
+  if (kind === "EscrowRefunded") return `#${d.id} · ${d.amount} USDG → ${short(d.buyer)}`;
+  return JSON.stringify(d);
+}
+
+async function load() {
+  try {
+    const [health, stats, events] = await Promise.all([
+      fetch("/api/health").then(r => r.json()),
+      fetch("/api/stats").then(r => r.json()),
+      fetch("/api/events?limit=25").then(r => r.json()),
+    ]);
+    $("chainBadge").textContent = health.chain;
+    $("sThreats").textContent = stats.confirmed_threats;
+    $("sOpened").textContent = stats.escrows_opened;
+    $("sVolume").textContent = Number(stats.escrow_volume_usdg).toLocaleString();
+    $("sBlock").textContent = health.last_block ? Number(health.last_block).toLocaleString() : "—";
+    const feed = $("feed");
+    if (!events.length) {
+      feed.innerHTML = '<tr><td colspan="4" class="empty">No events indexed yet — the registry contract is not deployed on this chain yet. Live data appears here the moment it is.</td></tr>';
+      $("apiNote").textContent = "indexer live · awaiting first event";
+      return;
+    }
+    $("apiNote").textContent = "indexer live";
+    feed.innerHTML = events.map(e => {
+      const [cls, label] = KIND_LABEL[e.kind] || ["", e.kind];
+      return `<tr><td><span class="kind ${cls}">${label}</span></td>` +
+        `<td class="hide-sm">${e.block}</td>` +
+        `<td>${detail(e.kind, e.data)}</td>` +
+        `<td class="hide-sm"><a href="#" onclick="return false" title="${e.tx}">${short(e.tx)}</a></td></tr>`;
+    }).join("");
+  } catch (err) {
+    $("chainBadge").textContent = "indexer offline";
+    $("feed").innerHTML = `<tr><td colspan="4" class="empty">Indexer unreachable: ${err.message}</td></tr>`;
+  }
+}
+
+$("lookupForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const addr = $("addr").value.trim();
+  const box = $("verdict");
+  if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+    box.className = "verdict show flagged";
+    $("vTag").textContent = "invalid address";
+    $("vAddr").textContent = addr || "empty input";
+    $("vHist").innerHTML = "";
+    return;
+  }
+  try {
+    const r = await fetch("/api/address?addr=" + encodeURIComponent(addr)).then(r => r.json());
+    box.className = "verdict show " + (r.verdict === "flagged" ? "flagged" : "clean");
+    $("vTag").textContent = r.verdict === "flagged" ? "FLAGGED" : "CLEAN";
+    $("vAddr").textContent = r.address;
+    $("vHist").innerHTML = r.events.slice(0, 8).map(e => {
+      const [cls, label] = KIND_LABEL[e.kind] || ["", e.kind];
+      return `<li><span class="kind ${cls}">${label}</span><span>${detail(e.kind, e.data)}</span></li>`;
+    }).join("") || "<li><span>No history on record.</span></li>";
+  } catch (err) {
+    box.className = "verdict show flagged";
+    $("vTag").textContent = "lookup failed";
+    $("vAddr").textContent = err.message;
+  }
+});
+
+load();
+setInterval(load, 30000);
+</script>
+</body>
+</html>

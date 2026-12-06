@@ -184,7 +184,53 @@ def make_handler(db, db_lock, rpc_url, contract, chain):
                     "escrows_released": released[0], "released_volume_usdg": released[1],
                     "escrows_refunded": refunded[0], "refunded_volume_usdg": refunded[1],
                 })
-            self._json({"error": "not found"}, 404)
+            if p.path == "/api/address":
+                return self._api_address(q)
+            if p.path == "/" or p.path == "/index.html":
+                return self._serve_static("index.html")
+            if p.path.startswith("/api/"):
+                self._json({"error": "not found"}, 404)
+                return
+            return self._serve_static(p.path.lstrip("/"))
+
+        def _serve_static(self, rel):
+            import os
+            base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend")
+            fp = os.path.normpath(os.path.join(base, rel))
+            if not fp.startswith(os.path.normpath(base)) or not os.path.isfile(fp):
+                self._json({"error": "not found"}, 404)
+                return
+            ctype = {"html": "text/html", "js": "application/javascript", "css": "text/css",
+                     "svg": "image/svg+xml", "png": "image/png", "json": "application/json"}.get(
+                         fp.rsplit(".", 1)[-1], "application/octet-stream")
+            with open(fp, "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _api_address(self, q):
+            addr = (q.get("addr", [""])[0] or "").lower()
+            if not addr.startswith("0x") or len(addr) != 42:
+                return self._json({"error": "bad address"}, 400)
+            rows = db.execute(
+                "SELECT kind, block, tx, data FROM decoded WHERE data LIKE ? ORDER BY rowid DESC LIMIT 100",
+                (f"%{addr}%",)).fetchall()
+            events = [{"kind": k, "block": b, "tx": t, "data": json.loads(d)} for k, b, t, d in rows]
+            # registry verdict: follow the latest relevant event for this address
+            verdict = "clean"
+            for e in reversed(events):  # oldest -> newest
+                d = e["data"]
+                tgt = d.get("target", "").lower()
+                if tgt != addr:
+                    continue
+                if e["kind"] in ("ThreatReported", "ThreatChallenged"):
+                    verdict = "flagged"
+                elif e["kind"] == "ThreatResolved":
+                    verdict = "flagged" if d.get("valid") else "clean"
+            return self._json({"address": addr, "verdict": verdict, "events": events})
 
         def log_message(self, *a):
             pass
