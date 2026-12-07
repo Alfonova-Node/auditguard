@@ -201,7 +201,8 @@ def make_handler(db, db_lock, rpc_url, contract, chain):
                 self._json({"error": "not found"}, 404)
                 return
             ctype = {"html": "text/html", "js": "application/javascript", "css": "text/css",
-                     "svg": "image/svg+xml", "png": "image/png", "json": "application/json"}.get(
+                     "svg": "image/svg+xml", "png": "image/png", "json": "application/json",
+                     "mp4": "video/mp4", "webm": "video/webm"}.get(
                          fp.rsplit(".", 1)[-1], "application/octet-stream")
             with open(fp, "rb") as f:
                 body = f.read()

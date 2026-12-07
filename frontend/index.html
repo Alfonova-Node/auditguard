@@ -144,9 +144,9 @@ function detail(kind, d) {
   if (kind === "ThreatReported") return `target ${short(d.target)} · level ${d.level} · by ${short(d.reporter)}`;
   if (kind === "ThreatChallenged") return `target ${short(d.target)} · by ${short(d.challenger)}`;
   if (kind === "ThreatResolved") return `target ${short(d.target)} · ${d.valid ? "confirmed" : "rejected"}`;
-  if (kind === "EscrowOpened") return `#${d.id} · ${d.amount} USDG · ${short(d.buyer)} → ${short(d.seller)}`;
-  if (kind === "EscrowReleased") return `#${d.id} · ${d.amount} USDG → ${short(d.seller)}`;
-  if (kind === "EscrowRefunded") return `#${d.id} · ${d.amount} USDG → ${short(d.buyer)}`;
+  if (kind === "EscrowOpened") return `#${d.id} · ${(d.amount/1e6).toLocaleString()} USDG · ${short(d.buyer)} → ${short(d.seller)}`;
+  if (kind === "EscrowReleased") return `#${d.id} · ${(d.amount/1e6).toLocaleString()} USDG → ${short(d.seller)}`;
+  if (kind === "EscrowRefunded") return `#${d.id} · ${(d.amount/1e6).toLocaleString()} USDG → ${short(d.buyer)}`;
   return JSON.stringify(d);
 }
 
@@ -160,7 +160,7 @@ async function load() {
     $("chainBadge").textContent = health.chain;
     $("sThreats").textContent = stats.confirmed_threats;
     $("sOpened").textContent = stats.escrows_opened;
-    $("sVolume").textContent = Number(stats.escrow_volume_usdg).toLocaleString();
+    $("sVolume").textContent = Number(stats.escrow_volume_usdg / 1e6).toLocaleString();
     $("sBlock").textContent = health.last_block ? Number(health.last_block).toLocaleString() : "—";
     const feed = $("feed");
     if (!events.length) {
